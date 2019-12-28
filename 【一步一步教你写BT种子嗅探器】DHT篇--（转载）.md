@@ -1,16 +1,16 @@
 之前写了原理篇，在原理篇里简单的介绍了一下DHT，但是还不够详细。今天我们就专门详细的讲一下嗅探器的核心-DHT，这里默认原理篇你已经读了。
 
-背景知识
+# 背景知识
 DHT全称 Distributed Hash Table，中文翻译过来就是分布式哈希表。它是一种去中心化的分布式系统，特点主要有自动去中心化，强大的容错能力，支持扩展。另外它规定了自己的架构，包括keyspace和overlay network（覆盖网络）两部分。但是他没有规定具体的算法细节，所以出现了很多不同的实现方式，比如Chord，Pastry，Kademlia等。BitTorrent中的DHT是基于Kademlia的一种变形，它的官方名称叫做 Mainline DHT。
 
 DHT人如其名，把它看成一个整体，从远处看它，它就是一张哈希表，只不过这张表是分布式的，存在于很多机器上。它同时支持set(key, val)，get(key)操作。DHT可以用于很多方面，比如分布式文件系统，DNS，即时消息(IM)，以及我们最熟悉的点对点文件共享（比如BT协议）等。
 
 下面我们提到的DHT默认都是Mainline DHT，例子都是用伪代码来表示。读下面段落的时候要时刻记着，DHT是一个哈希表。
 
-Mainline DHT
+## Mainline DHT
 Mainline DHT遵循DHT的架构，下面我们分别从Keyspace和Overlay network两方面具体说明。
 
-Keyspace
+## Keyspace
 keyspace主要是关于key的一些规定。
 
 Mainline dht里边的key长度为160bit，注意是bit，不是byte。在常见的编译型编程语言中，最长的整型也才是64bit，所以用整型是表示不了key的，我们得想其他的方式。我们可以用数组方式表示它，数组类型你可以选用长度不同的整型，比如int8，int16，int32等。这里为了下边方便计算，我们采用长度为20的byte数组来表示。
@@ -20,7 +20,7 @@ Mainline dht里边的key长度为160bit，注意是bit，不是byte。在常见�
 ​for i = 0; i < 20; i++ {
 ​	result[i] = key1[i] ^ key2[i];
 ​}
-读到这里，你是不是要问xor有啥用？还记得原理篇中DHT的工作方式吗？
+读到这里，你是不是要问xor有啥用？还记得[原理篇](https://github.com/leeht/dht/wiki/【一步一步教你写BT种子嗅探器】原理篇)原理篇中DHT的工作方式吗？
 
 xor是为了找到好友表中离key最近的k个节点，什么样的节点最近？就是好友中每个节点和key相异或，得到的结果越小就越近。这里又衍生另外一个问题，byte数组之间怎么比较大小？很简单，从前往后，依次比较每一个byte的大小即可。
 
@@ -28,9 +28,9 @@ xor是为了找到好友表中离key最近的k个节点，什么样的节点最�
 
 另外聪明的你可能又该问了，我们怎么样知道每个节点或者每个资源的ID是多少？在Mainline DHT中，节点的ID一般是随机生成的，而资源的ID是用sha1算法加密资源的内容后得到的。
 
-OK，关于key就这么多，代码实现你可以查考这里。
+OK，关于key就这么多，代码实现你可以参考[这里](https://github.com/leeht/dht/blob/master/bitmap.go)。
 
-Overlay network
+## Overlay network
 Overlay network主要是关于DHT内部节点是怎么存储数据的，不同节点之间又是怎样通信的。
 
 首先我们回顾一下原理篇中DHT的工作方式:
@@ -58,16 +58,16 @@ DHT 由很多节点组成，每个节点保存一张表，表里边记录着自�
 如果bucket长度大于或等于k，又要分两种情况讨论：
 第一种情况是当前的路径是该节点ID（注意不是要插入的key，是“我”自己的ID）的前缀，那么就分裂，左右子树的key分别是0和1，并且把当前bucket中的节点根据他们的当前char值分到相应的子树的bucket里边。
 第二种情况是当前路径不是该节点ID的前缀，这种情况下，直接把这个key丢掉。
-如果还没有理解，你可以参照Kademlia这篇论文上面的图。
+如果还没有理解，你可以参照[Kedamlia](http://www.ic.unicamp.br/~bit/ensino/mo809_1s13/papers/P2P/Kademlia-%20A%20Peer-to-Peer%20Information%20System%20Based%20on%20the%20XOR%20Metric%20.pdf)这篇论文上面的图。
 
 插入的时候，复杂度为O(log(n))。查询离key最近的k个节点时，我们可以先找到当前key对应的bucket，如果bucket里边不够k个，那么我们再查找该节点前驱和后继，最后根据他们与key的距离拍一下序即可，平均复杂度也为O(log(n))。这样插入和查询都是O(log(n))。
 
-代码实现你可以查考这里。
+代码实现你可以参考这里。
 
-节点之间的通信 - KRPC
+## 节点之间的通信 - KRPC
 KRPC比较简单，它是一个简单的rpc结构，其是通过UDP传送消息的，报文是由bencode编码的字典。它包含3种消息类型，request、response和error。请求又分为四种：ping，find_node, get_peers, announce_peer。
 
-ping 用来侦探对方是否在线
+## ping 用来侦探对方是否在线
 find_node 用来查找某一个节点ID为Key的具体信息，信息里包括ip，port，ID
 get_peers 用来查找某一个资源ID为Key的具体信息，信息里包含可提供下载该资源的ip:port列表
 announce_peer 用来告诉别人自己可提供某一个资源的下载，让别人把这个消息保存起来。还记得Angelababy那个例子吗？在我得到她的微信号后，我会通知所有我之前问过的人，他们就会把我有Angelababy微信号这个信息保存起来，以后如果有人再问他们有没有Angelababy微信号的话，他们就会告诉那个人我有。BT种子嗅探器就是根据这个来得到消息的，不过得到消息后我们还需要进一步下载。
@@ -82,7 +82,7 @@ announce_peer 用来告诉别人自己可提供某一个资源的下载，让别
 一开始你是不在DHT网络中的，你需要别人把你介绍进去，任何一个在DHT中的人都可以。一般我们可以向 router.bittorrent.com:6881、 dht.transmissionbt.com:6881 等发送find_node请求，然后我们的DHT就可以开始工作了。
 KRPC的实现你可以参考这里。
 
-总结
+# 总结
 DHT整体就是一张哈希表，首先我们本身是里边的一个节点，我们向别人发送krpc find_node或get_peers消息，就是在对这个哈希表执行get(key)操作。向别人发送announce_peer消息，就是在对这个哈希表执行set(key, val)操作。
 
 OK，今天就说到这里，关于怎么样下载，我们下篇再说。
